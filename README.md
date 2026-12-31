@@ -1,6 +1,9 @@
 # Slimsmith: get your disk back from AI coding tools
 
-Claude Code and Codex keep every chat in full, with every screenshot, and leave a copy of the whole project behind for every task. After a few months that can be a hundred gigabytes. Slimsmith shows where the space went, shrinks old chats **without deleting anything**, and finds the project copies you can let go. For Mac and Windows.
+Claude Code and Codex keep every chat in full, with every screenshot, and leave a copy of the whole project behind for every task. After a few months that can be a hundred gigabytes. Slimsmith shows where the space went and helps in two ways. For Mac and Windows.
+
+- **Old chats are made smaller, and nothing in them is deleted.** Every one can be restored to the last byte.
+- **Project copies, leftovers and pictures no chat uses are moved to the bin**, after you choose them. The space is free once you empty the bin, and until then you can put them back.
 
 [**Download**](https://github.com/will21133/slimsmith/releases/latest) · [中文](README.zh-CN.md)
 
