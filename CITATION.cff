@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use Slimsmith in your work, please cite it as below."
+title: "Slimsmith: shrinks old Claude Code and Codex chats without losing a byte"
+type: software
+authors:
+  - alias: will21133
+repository-code: "https://github.com/will21133/slimsmith"
+license: GPL-3.0-or-later
+version: 0.1.0
+date-released: 2026-12-31
