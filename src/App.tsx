@@ -62,7 +62,8 @@ export function App() {
       const end = async () => { for (;;) { await new Promise((r) => setTimeout(r, 200)); const j = await call<Job>('job'); if (!j.running) return j; } };
       const out: Record<string, unknown> = {};
       try {
-        await end();
+        // The first count starts by itself; wait until every chat has been looked at
+        for (;;) { await end(); if ((await call<State>('state')).chats.every((c) => c.slim || c.guess !== null)) break; }
         const files = (await call<State>('state')).chats.map((c) => c.path);
         await call('shrink', { files }); const a = await end();
         await call('restore', { files }); const b = await end();

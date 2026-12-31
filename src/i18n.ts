@@ -76,8 +76,9 @@ export function t(key: Key, vars?: Record<string, string | number>): string {
 
 /** Message of an error from the service or core, in the current language. */
 export function errText(e: unknown): string {
-  const x = e as { zh?: string; message?: string };
-  return (current === 'zh' ? x?.zh : undefined) ?? x?.message ?? String(e);
+  // The engine says it in both languages; other errors have a message, some are plain text
+  const x = e as { en?: string; zh?: string; message?: string } | null | undefined;
+  return (current === 'zh' ? x?.zh : x?.en) || x?.en || x?.message || (typeof e === 'string' ? e : L('Something went wrong.', '出错了。'));
 }
 
 /** A {en, zh} message in the current language. */

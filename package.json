@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit -p .",
-    "test": "cargo test -p slimsmith-engine",
+    "test": "node --test \"tests/*.test.ts\" && cargo test -p slimsmith-engine",
     "desktop": "tauri build --bundles app && bash scripts/make-dmg.sh",
     "desktop:win": "tauri build --bundles nsis"
   },
