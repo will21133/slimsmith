@@ -79,6 +79,11 @@ fn maker(p: &Path) -> &'static str {
     let c: Vec<_> = p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
     if c.windows(2).any(|w| w[0] == ".claude" && w[1] == "worktrees") { "claude" } else if c.windows(2).any(|w| w[0] == ".codex" && w[1] == "worktrees") { "codex" } else { "" }
 }
+/// Whether a folder, as a chat wrote it down, lies in another. Windows does not mind large and small letters or the kind of slash.
+fn within(folder: &str, at: &Path) -> bool {
+    let same = |s: String| if cfg!(windows) { s.replace('/', "\\").to_lowercase() } else { s };
+    Path::new(&same(folder.to_string())).starts_with(same(at.to_string_lossy().into_owned()))
+}
 fn time(p: &Path) -> u64 { fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0) }
 
 /// Folders in which some program works right now, without the git commands this program started itself
@@ -102,7 +107,7 @@ fn work_places() -> HashSet<PathBuf> { HashSet::new() }
 fn look(at: &Path, own: &Path, main: &Path, chats: &[Chat], busy: &HashSet<PathBuf>) -> Copy {
     let (disk, files, newest) = tree(at);
     let mut c = Copy { path: at.to_path_buf(), main: main.to_path_buf(), by: maker(at), disk, files, ..Default::default() };
-    let talked = chats.iter().filter(|x| Path::new(&x.project).starts_with(at)).map(|x| x.modified).max().unwrap_or(0);
+    let talked = chats.iter().filter(|x| within(&x.project, at)).map(|x| x.modified).max().unwrap_or(0);
     c.modified = [newest, talked, time(&own.join("HEAD")), time(&own.join("logs/HEAD")), time(&own.join("index"))].into_iter().max().unwrap();
     c.locked = own.join("locked").exists();
     c.unfinished = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"].iter().any(|f| own.join(f).exists());
@@ -163,9 +168,16 @@ pub fn snapshots(places: &Places, chats: &[Chat]) -> Vec<Snapshots> {
     }).into_iter().flatten().filter(|s| s.disk > 100 << 20).collect()
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn folders_are_compared_as_the_system_does() {
+        assert!(within("/code/shop/.claude/worktrees/a/src", Path::new("/code/shop/.claude/worktrees/a")));
+        assert!(!within("/code/shop/.claude/worktrees/ab", Path::new("/code/shop/.claude/worktrees/a")));
+        assert_eq!(within("c:/users/Me/shop", Path::new(r"C:\Users\me\shop")), cfg!(windows));
+    }
+    #[cfg(unix)]
     #[test]
     fn own_helpers_do_not_count_as_use() {
         let said = b"p10\nR1\nfcwd\nn/a\np77\nR1\nfcwd\nn/own\np78\nR77\nfcwd\nn/helper\np79\nR10\nfcwd\nn/b c\n";

@@ -38,7 +38,7 @@ impl T {
     /// Everything seems to have happened 30 days ago
     fn old(&self) { age(&self.project, 30); }
     fn list(&self) -> Vec<Value> { self.app.call("copies", &Value::Null).unwrap().as_array().unwrap().clone() }
-    fn one(&self, p: &Path) -> Value { self.list().into_iter().find(|c| c["path"] == json!(p)).unwrap_or_else(|| panic!("{p:?} in {:?}", self.list())) }
+    fn one(&self, p: &Path) -> Value { self.list().into_iter().find(|c| Path::new(c["path"].as_str().unwrap()) == p).unwrap_or_else(|| panic!("{p:?} in {:?}", self.list())) }
     fn clear(&self, l: &[&PathBuf], sure: bool) -> engine::app::Job { self.app.call("clear_copies", &json!({ "paths": l, "sure": sure })).unwrap(); while self.app.job().running { std::thread::sleep(Duration::from_millis(20)); } self.app.job() }
 }
 #[test]

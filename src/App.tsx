@@ -10,6 +10,8 @@ const ago = (s: number) => { const d = Math.floor((Date.now() / 1000 - s) / 8640
 const last = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 /** A chat without a request of a person: started by another agent */
 const unnamed = (c: Chat) => { const d = last(c.path).match(/^rollout-\d{4}-(\d\d)-(\d\d)T(\d\d)-(\d\d)/); return d ? L(`Started by an agent, ${d[1]}-${d[2]} ${d[3]}:${d[4]}`, `由代理启动，${d[1]}-${d[2]} ${d[3]}:${d[4]}`) : /subagents/.test(c.path) ? L('Subagent', '子代理') : last(c.path); };
+/** Windows does not mind the kind of slash or large and small letters */
+const plain = (p: string) => (/^[a-z]:[\\/]/i.test(p) ? p.replace(/\\/g, '/').toLowerCase() : p);
 /** The two folders above */
 const up = (p: string) => { const l = p.split(/[\\/]/).filter(Boolean).slice(0, -1); return `${l.length > 2 ? '…/' : ''}${l.slice(-2).join('/')}`; };
 const sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
@@ -198,7 +200,7 @@ function Ask({ l, s, onClose, go }: { l: Chat[]; s: State; onClose: () => void; 
 
 function Works({ l, load, path, chats }: { l: Work[] | null; load: () => Promise<void>; path: string[]; chats: Chat[] }) {
   const [ask, setAsk] = useState<{ path: string; disk: number; again?: boolean; git?: boolean } | null>(null);
-  const talk = (w: Work) => chats.filter((c) => c.project === w.path || c.project.startsWith(w.path + '/') || c.project.startsWith(w.path + '\\')).sort((a, b) => a.modified - b.modified).find((c) => c.title)?.title;
+  const talk = (w: Work) => chats.filter((c) => (plain(c.project) + '/').startsWith(plain(w.path) + '/')).sort((a, b) => a.modified - b.modified).find((c) => c.title)?.title;
   if (!l) return <div className="center-msg muted"><span className="spinner" />{L('Measuring the folders…', '正在测量文件夹…')}</div>;
   if (!l.length) return <div className="center"><h2>{L('No session folders', '没有会话文件夹')}</h2><p>{L('The Claude app makes them for sessions that were started without a project folder.', '在 Claude 应用里没选项目文件夹就开始的会话，会产生这种文件夹。')}</p></div>;
   const again = sum(l.flatMap((w) => w.again.map((a) => a[1])));
@@ -285,7 +287,7 @@ function Trees({ l, s, load }: { l: Tree[] | null; s: State; load: () => Promise
   if (!l) return <div className="center-msg muted"><span className="spinner" />{L('Looking into the copies of your projects…', '正在检查各个项目副本…')}</div>;
   if (!l.length) return <div className="center"><h2>{L('No project copies', '没有项目副本')}</h2><p>{L('Claude Code and Codex can make a copy of a project (a git worktree) for every task. You have none.', 'Claude Code 和 Codex 会为每个任务复制一份项目（git 工作树）。你这里没有。')}</p></div>;
   const recent = (c: Tree) => Date.now() / 1000 - c.modified < s.settings.days * 86400, spare = l.filter((c) => c.spare && !recent(c)), wait = l.filter((c) => c.spare && recent(c)), own = l.filter((c) => !c.spare), d = (x: Tree[]) => sum(x.map((c) => c.disk)), all = Math.max(1, d(l)), go = (x: Tree[], sure: boolean) => call('clear_copies', { paths: x.map((c) => c.path), sure }).then(load, fail);
-  const talk = (c: Tree) => s.chats.filter((x) => x.project.startsWith(c.path)).sort((a, b) => a.modified - b.modified).find((x) => x.title)?.title, groups = [...new Set(l.map((c) => c.main))].map((m) => ({ m, l: l.filter((c) => c.main === m) }));
+  const talk = (c: Tree) => s.chats.filter((x) => (plain(x.project) + '/').startsWith(plain(c.path) + '/')).sort((a, b) => a.modified - b.modified).find((x) => x.title)?.title, groups = [...new Set(l.map((c) => c.main))].map((m) => ({ m, l: l.filter((c) => c.main === m) }));
   return (
     <main className="page">
       <section className="hero">
