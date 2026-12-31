@@ -7,6 +7,8 @@
 pub mod app;
 pub mod chats;
 pub mod compress;
+pub mod copies;
+pub mod extras;
 pub mod mcp;
 pub mod media;
 pub mod places;

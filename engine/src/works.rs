@@ -22,7 +22,7 @@ pub struct Work {
     /// Largest things at the top, to recognise the folder
     pub holds: Vec<(String, u64)>,
 }
-fn can_be_made_again(p: &Path) -> bool {
+pub fn can_be_made_again(p: &Path) -> bool {
     let n = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let up = p.parent().unwrap_or(p);
     match n {
@@ -33,16 +33,16 @@ fn can_be_made_again(p: &Path) -> bool {
         _ => false,
     }
 }
-fn tree(p: &Path) -> (u64, u64, u64) {
+pub fn tree(p: &Path) -> (u64, u64, u64) {
     walkdir::WalkDir::new(p).into_iter().flatten().filter(|e| e.file_type().is_file()).fold((0, 0, 0), |(d, n, t), e| {
         let m = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
         (d + on_disk(e.path()), n + 1, t.max(m))
     })
 }
 /// The session folders stand three levels down
-fn folders(root: &Path) -> Vec<PathBuf> { walkdir::WalkDir::new(root).min_depth(3).max_depth(3).into_iter().flatten().filter(|e| e.file_type().is_dir()).map(|e| e.into_path()).collect() }
+pub fn folders(places: &Places) -> Vec<PathBuf> { places.works().iter().flat_map(|r| walkdir::WalkDir::new(r).min_depth(3).max_depth(3).into_iter().flatten().filter(|e| e.file_type().is_dir()).map(|e| e.into_path())).collect() }
 pub fn list(places: &Places) -> Vec<Work> {
-    let mut l: Vec<Work> = many(&folders(&places.works), |p| {
+    let mut l: Vec<Work> = many(&folders(places), |p| {
         let (mut again, mut git) = (Vec::new(), false);
         let mut w = walkdir::WalkDir::new(p).into_iter();
         while let Some(e) = w.next() {
@@ -61,10 +61,17 @@ pub fn list(places: &Places) -> Vec<Work> {
     l.sort_by_key(|w| std::cmp::Reverse(w.disk));
     l
 }
-/// To the bin: a whole session folder, or a part of one that can be made again. Nothing else.
-pub fn bin(places: &Places, p: &Path) -> Result<()> {
-    let ok = !p.components().any(|c| matches!(c, std::path::Component::ParentDir)) && (folders(&places.works).iter().any(|f| f == p) || (p.starts_with(&places.works) && p != places.works && can_be_made_again(p)));
-    if !ok { return Err(Problem::new("This folder is not one that Slimsmith may remove.", "这个文件夹不在 Slimsmith 可以移除的范围内。")); }
+/// What may go to the bin from here: a whole session folder, or a part of one that can be made again
+pub fn may(places: &Places, p: &Path) -> bool {
+    !p.components().any(|c| matches!(c, std::path::Component::ParentDir)) && (folders(places).iter().any(|f| f == p) || (places.works().iter().any(|w| p.starts_with(w) && p != w) && can_be_made_again(p)))
+}
+/// To the bin of the computer. Nothing is ever deleted for good.
+pub fn to_bin(places: &Places, p: &Path) -> Result<()> {
+    if let Some(b) = &places.bin {
+        fs::create_dir_all(b)?;
+        let n = fs::read_dir(b)?.count();
+        return Ok(fs::rename(p, b.join(format!("{n} {}", p.file_name().unwrap_or_default().to_string_lossy())))?);
+    }
     #[allow(unused_mut)]
     let mut t = trash::TrashContext::default();
     #[cfg(target_os = "macos")]

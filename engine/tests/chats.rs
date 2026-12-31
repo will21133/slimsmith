@@ -17,7 +17,8 @@ fn b64(b: &[u8]) -> String { STANDARD.encode(b) }
 struct Home(tempfile::TempDir);
 impl Home {
     fn new() -> Self { Self(tempfile::tempdir().unwrap()) }
-    fn places(&self) -> Places { Places::under(self.0.path()) }
+    fn places(&self) -> Places { let mut p = Places::under(self.0.path()); p.bin = Some(self.0.path().join("Bin")); p }
+    fn works(&self) -> PathBuf { self.places().works()[0].clone() }
     fn chat(&self, name: &str) -> (PathBuf, Vec<u8>) {
         let p = self.places().claude.join("-work-app").join(name);
         let mut t = String::new();
@@ -124,7 +125,7 @@ fn what_is_not_to_be_touched_is_not_touched() {
     assert!(fs::read(&p).unwrap() == was);
     assert!(!a.chats()[1].slim);
     // Only session folders and parts that can be made again may go to the bin
-    for x in [h.0.path().to_path_buf(), h.places().works.clone(), h.places().claude.clone(), h.places().works.join("a/b/c/../../.."), p.clone()] { assert!(a.call("bin", &json!({ "path": x })).is_err()); }
+    for x in [h.0.path().to_path_buf(), h.works(), h.places().claude.clone(), h.works().join("a/b/c/../../.."), p.clone()] { assert!(a.call("bin", &json!({ "path": x })).is_err()); }
 }
 #[test]
 fn the_guess_is_near_the_truth() {
@@ -141,7 +142,7 @@ fn the_guess_is_near_the_truth() {
 #[test]
 fn session_folders_are_described() {
     let h = Home::new();
-    let w = h.places().works.join("a/b/scratch-1");
+    let w = h.works().join("a/b/scratch-1");
     fs::create_dir_all(w.join("site/node_modules/x")).unwrap();
     fs::create_dir_all(w.join("site/.git")).unwrap();
     fs::create_dir_all(w.join("target")).unwrap();

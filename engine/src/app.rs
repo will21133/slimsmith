@@ -1,14 +1,13 @@
 //! One door for the window, the assistant and the tests: a name, what is wanted, an answer.
 use crate::chats::{self, Chat, Looks};
-use crate::compress::on_disk;
 use crate::places::Places;
 use crate::slim::{self, Outcome, What};
 use crate::store::Store;
-use crate::{works, Problem, Result};
+use crate::{copies, extras, works, Problem, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -20,12 +19,8 @@ pub struct Settings { /// Chats used in these days are left alone
 impl Default for Settings { fn default() -> Self { Self { days: 7.0, auto: false } } }
 #[derive(Serialize, Clone, Default, Debug)]
 pub struct Job { pub what: String, pub running: bool, pub stopping: bool, pub done: usize, pub of: usize, pub files: usize, pub before: u64, pub after: u64, pub added: u64, pub left: usize, pub failed: Vec<(PathBuf, Problem)>, pub error: Option<Problem> }
-#[derive(Serialize, Clone, Debug)]
-pub struct Other { pub key: &'static str, pub path: PathBuf, pub disk: u64 }
-
 pub struct App { pub places: Places, looks: Mutex<Looks>, job: Mutex<Job>, stop: AtomicBool }
 fn ask<T: serde::de::DeserializeOwned>(v: &Value, k: &str) -> Result<T> { serde_json::from_value(v[k].clone()).map_err(|_| Problem::new(format!("“{k}” is missing or wrong."), format!("缺少“{k}”或格式不对。"))) }
-fn size(p: &Path) -> u64 { if p.is_file() { on_disk(p) } else { walkdir::WalkDir::new(p).into_iter().flatten().filter(|e| e.file_type().is_file()).map(|e| on_disk(e.path())).sum() } }
 
 impl App {
     /// Half-made files of a run that was cut off. The chats beside them are untouched.
@@ -81,17 +76,28 @@ impl App {
             a.looks.lock().unwrap().save(&a.places);
         })
     }
-    fn others(&self) -> Vec<Other> {
-        let home = self.places.claude.parent().and_then(|p| p.parent()).unwrap_or(&self.places.own).to_path_buf();
-        let codex = self.places.codex[0].parent().unwrap_or(&home).to_path_buf();
-        let list = [("codex_images", codex.join("generated_images")), ("codex_history", codex.join("thread_history_1.sqlite")), ("claude_files", home.join(".claude/file-history")), ("claude_app", self.places.works.parent().unwrap_or(&home).join("claude-code")), ("cursor", home.join(".cursor")), ("gemini", home.join(".gemini")), ("ollama", home.join(".ollama")), ("lmstudio", home.join(".lmstudio")), ("huggingface", home.join(".cache/huggingface"))];
-        let mut l: Vec<Other> = list.into_iter().filter(|x| x.1.exists()).map(|(key, path)| Other { key, disk: size(&path), path }).filter(|o| o.disk > 10 << 20).collect();
-        l.sort_by_key(|o| std::cmp::Reverse(o.disk));
-        l
+    /// Copies of projects to the bin, each looked at again right before. Without `sure` only those with nothing of their own.
+    pub fn clear_copies(self: &Arc<Self>, l: Vec<PathBuf>, sure: bool) -> Result<()> {
+        let days = self.settings().days;
+        self.begin("copies", l.len(), move |a| {
+            let chats = a.chats();
+            for p in l {
+                if a.stop.load(Ordering::Relaxed) { break; }
+                let why = match copies::again(&a.places, &chats, &p) {
+                    None => Some(Problem::new("It is not there any more, or not a copy that belongs to a project.", "它已经不在了，或不是某个项目的副本。")),
+                    Some(c) if c.busy || c.locked || c.holds => Some(Problem::new("It is in use, locked, or holds another copy.", "它正在使用、被锁定，或里面还有另一个副本。")),
+                    Some(c) if !sure && (!c.spare() || (crate::store::now() as f64 - c.modified as f64) < days * 86400.0) => Some(Problem::new("Something in it has changed since, so it stays.", "里面有了新的变化，所以保留。")),
+                    Some(c) => match works::to_bin(&a.places, &p) { Ok(()) => { let mut j = a.job.lock().unwrap(); j.files += 1; j.before += c.disk; None } Err(e) => Some(e) },
+                };
+                let mut j = a.job.lock().unwrap();
+                j.done += 1;
+                if let Some(w) = why { j.failed.push((p, w)); }
+            }
+        })
     }
     pub fn call(self: &Arc<Self>, name: &str, v: &Value) -> Result<Value> {
         Ok(match name {
-            "state" => { let (count, bytes) = self.store().size(); json!({ "chats": self.chats(), "pictures": { "count": count, "size": bytes, "path": self.store().pictures() }, "free": slim::space(self.places.claude.ancestors().find(|p| p.exists()).unwrap_or(&self.places.own)), "settings": self.settings(), "version": env!("CARGO_PKG_VERSION"), "job": self.job(), "works_path": self.places.works }) }
+            "state" => { let (count, bytes) = self.store().size(); json!({ "chats": self.chats(), "pictures": { "count": count, "size": bytes, "path": self.store().pictures() }, "free": slim::space(self.places.claude.ancestors().find(|p| p.exists()).unwrap_or(&self.places.own)), "settings": self.settings(), "version": env!("CARGO_PKG_VERSION"), "job": self.job(), "works_path": self.places.works() }) }
             "job" => json!(self.job()),
             "look" => { self.look()?; Value::Null }
             "shrink" => { self.start(What::Shrink, ask(v, "files")?, self.settings().days)?; Value::Null }
@@ -99,8 +105,16 @@ impl App {
             "stop" => { self.stop.store(true, Ordering::Relaxed); let mut j = self.job.lock().unwrap(); j.stopping = j.running; Value::Null }
             "settings" => { let mut s: Settings = ask(v, "settings")?; s.days = s.days.clamp(1.0, 3650.0); std::fs::create_dir_all(&self.places.own)?; std::fs::write(self.places.own.join("settings.json"), serde_json::to_vec(&s).unwrap())?; json!(s) }
             "works" => json!(works::list(&self.places)),
-            "others" => json!(self.others()),
-            "bin" => { works::bin(&self.places, &ask::<PathBuf>(v, "path")?)?; Value::Null }
+            "copies" => json!(copies::list(&self.places, &self.chats()).into_iter().map(|c| { let spare = c.spare(); let mut j = json!(c); j["spare"] = json!(spare); j["changed_count"] = json!(c.changed.len()); j["ignored_count"] = json!(c.ignored.len()); j["changed"] = json!(c.changed.iter().take(40).collect::<Vec<_>>()); j["ignored"] = json!(c.ignored.iter().take(40).collect::<Vec<_>>()); j }).collect::<Vec<_>>()),
+            "clear_copies" => { self.clear_copies(ask(v, "paths")?, v["sure"].as_bool().unwrap_or(false))?; Value::Null }
+            "extras" => json!(extras::list(&self.places, &self.chats(), self.settings().days)),
+            "clear_extra" => json!(extras::clear(&self.places, &self.chats(), self.settings().days, &ask::<String>(v, "key")?, &ask::<PathBuf>(v, "path")?)?),
+            "bin" => {
+                let p: PathBuf = ask(v, "path")?;
+                if !works::may(&self.places, &p) { return Err(Problem::new("This folder is not one that Slimsmith may remove.", "这个文件夹不在 Slimsmith 可以移除的范围内。")); }
+                works::to_bin(&self.places, &p)?;
+                Value::Null
+            }
             "pictures" => { let l = self.known(vec![ask(v, "path")?]); match l.first() { Some(p) => json!(slim::pictures_of(p, &self.store())?), None => return Err(Problem::new("No such chat.", "找不到这个聊天。")) } }
             _ => return Err(Problem::new(format!("Unknown: {name}"), format!("未知操作：{name}"))),
         })

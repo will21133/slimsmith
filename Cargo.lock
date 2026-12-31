@@ -3080,7 +3080,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slimsmith"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "slimsmith-engine",
@@ -3091,7 +3091,7 @@ dependencies = [
 
 [[package]]
 name = "slimsmith-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "applesauce",
  "base64 0.22.1",

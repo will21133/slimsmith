@@ -53,6 +53,8 @@ fn main() {
                 });
             }
         }
+        Some("copies") => { let l = engine::copies::list(&p, &chats::list(&p, &Default::default())); for c in &l { println!("{:.2} GB spare={} changed={} ignored={} loose={} busy={} by={} {} days", gb(c.disk), c.spare(), c.changed.len(), c.ignored.len(), c.loose, c.busy, c.by, (engine::store::now() - c.modified) / 86400); } println!("{} copies, {:.1} GB, spare {:.1} GB, {:?}", l.len(), gb(l.iter().map(|c| c.disk).sum()), gb(l.iter().filter(|c| c.spare()).map(|c| c.disk).sum()), t.elapsed()); }
+        Some("extras") => for e in engine::extras::list(&p, &chats::list(&p, &Default::default()), 7.0) { println!("{:.2} GB {} items={} close={:?}", gb(e.disk), e.key, e.items.len(), e.close); },
         Some("mcp") => engine::mcp::serve(engine::app::App::new(p)),
         _ => eprintln!("list | look | shrink | restore | works"),
     }

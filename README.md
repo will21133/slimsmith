@@ -1,6 +1,6 @@
-# Slimsmith: make old AI chats small again
+# Slimsmith: get your disk back from AI coding tools
 
-Claude Code and Codex keep every chat in full, with every screenshot they looked at. After a few months that can be tens of gigabytes. Slimsmith shows where the space went and shrinks old chats **without deleting anything**. For Mac and Windows.
+Claude Code and Codex keep every chat in full, with every screenshot, and leave a copy of the whole project behind for every task. After a few months that can be a hundred gigabytes. Slimsmith shows where the space went, shrinks old chats **without deleting anything**, and finds the project copies you can let go. For Mac and Windows.
 
 [**Download**](https://github.com/will21133/slimsmith/releases/latest) · [中文](README.zh-CN.md)
 
@@ -24,20 +24,29 @@ Two things to know:
 - **Do not delete the picture folder.** It holds the only copy of the pictures. Its place is shown in the program.
 - **An assistant that continues a slim chat no longer sees the old screenshots,** only the note in their place. Restore the chat first if they matter.
 
+## Project copies
+
+For a task, AI tools often copy the project (a git worktree) and leave the copy there. On the computer this was written on there were 50 of them, 61 GB.
+
+![Copies of projects with what exists only in them](docs/images/copies.jpg)
+
+`git status` calls many of them clean, but that does not make them safe to delete: it says nothing about files git ignores, such as notes, test data or `.env.local`, or about commits that are on no branch. Slimsmith checks for these and for unfinished merges, locks and running programs, and names what it finds. Copies with nothing of their own can go to the bin together; each is checked again right before. The others you decide about one by one. Branches and commits stay in the project, and a copy put back from the bin works again.
+
 ## Also in the window
 
 - **Session folders** that the Claude app makes when you start without a project. They can hold real work, so nothing is removed by itself: you see size, age, contents and code history, and can move a folder to the bin.
-- **Other large things** AI tools keep, such as local models. Only shown, never changed.
+- **Leftovers**: the sandbox disk of the Claude app that only ever grows, old versions of Claude Code, downloaded updates, the Codex browser cache, old logs. They go to the bin, some only after the app is closed. I could not try removing the sandbox disk myself, because my computer has none; [users report](https://github.com/anthropics/claude-code/issues/65577) that the app makes it anew.
+- **Other large things**, such as local models or the snapshots Codex keeps inside projects. Only shown, with the reason why Slimsmith leaves them alone.
 
 ## Install
 
 [Download](https://github.com/will21133/slimsmith/releases/latest) `arm64.dmg` for a Mac with an M-series chip, `x86_64.dmg` for a Mac with Intel, or `x64-setup.exe` for Windows 10 or 11.
 
-The first start brings a warning, because I have not bought a developer certificate. Mac: **System Settings → Privacy & Security → Open Anyway**. Windows: **More info → Run anyway**. Slimsmith never goes online.
+The first start brings a warning, because I have not bought a developer certificate. Mac: **System Settings → Privacy & Security → Open Anyway**. Windows: **More info → Run anyway**. Slimsmith never goes online. On a Mac the system may ask whether it may look into your Desktop or Documents folder: that is for projects that lie there.
 
 ## With an AI assistant
 
-Slimsmith has an MCP server. *Connect AI* in the window shows how to add it to Claude Code or Claude Desktop. The assistant can then say what takes the space, shrink old chats when you ask for it, and look up the old screenshots of a slim chat. It cannot remove folders.
+Slimsmith has an MCP server. *Connect AI* in the window shows how to add it to Claude Code or Claude Desktop. The assistant can then say what takes the space, shrink old chats when you ask for it, and look up the old screenshots of a slim chat. It can look at project copies and folders, but not remove them.
 
 ## What it cannot do
 

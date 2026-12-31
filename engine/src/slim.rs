@@ -199,9 +199,24 @@ pub fn restore(p: &Path, store: &Store, log: &[Entry]) -> Result<Done> {
 
 /// Files that some program has open
 #[cfg(unix)]
-pub fn in_use() -> HashSet<PathBuf> {
-    let o = std::process::Command::new(if cfg!(target_os = "macos") { "/usr/sbin/lsof" } else { "lsof" }).args(["-n", "-P", "-w", "-F", "n"]).output();
-    o.map(|o| o.stdout.split(|b| *b == b'\n').filter_map(|l| l.strip_prefix(b"n/")).map(|l| PathBuf::from(format!("/{}", String::from_utf8_lossy(l)))).collect()).unwrap_or_default()
+pub fn in_use() -> HashSet<PathBuf> { lsof(&["-F", "n"]).split(|b| *b == b'\n').filter(|l| l.starts_with(b"n/")).map(|l| named(&l[1..])).collect() }
+#[cfg(unix)]
+pub fn lsof(args: &[&str]) -> Vec<u8> {
+    std::process::Command::new(if cfg!(target_os = "macos") { "/usr/sbin/lsof" } else { "lsof" }).env("LC_ALL", "C").args(["-n", "-P", "-w"]).args(args).output().map(|o| o.stdout).unwrap_or_default()
+}
+/// lsof writes every byte that is not plain English as \xe5, and a backslash twice
+#[cfg(unix)]
+pub fn named(said: &[u8]) -> PathBuf {
+    let (mut out, mut i) = (Vec::with_capacity(said.len()), 0);
+    while i < said.len() {
+        let hex = said.get(i + 2..i + 4).and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+        match (said[i], said.get(i + 1), hex) {
+            (b'\\', Some(b'x'), Some(h)) => { out.push(h); i += 4; }
+            (b'\\', Some(b'\\'), _) => { out.push(b'\\'); i += 2; }
+            (c, _, _) => { out.push(c); i += 1; }
+        }
+    }
+    PathBuf::from(<std::ffi::OsString as std::os::unix::ffi::OsStringExt>::from_vec(out))
 }
 #[cfg(not(unix))]
 pub fn in_use() -> HashSet<PathBuf> { HashSet::new() }
@@ -271,4 +286,17 @@ pub fn look(p: &Path) -> Result<Guess> {
     }
     g.rest = d.len() as u64 - g.pictures;
     Ok(g)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    #[test]
+    fn files_in_use_are_seen_whatever_their_name() {
+        assert_eq!(named(br"/a/\xe5\xba\x97 b/c\\d"), PathBuf::from("/a/店 b/c\\d"));
+        let d = tempfile::tempdir().unwrap();
+        let p = std::fs::canonicalize(d.path()).unwrap().join("聊天 chat é.jsonl");
+        let _open = File::create(&p).unwrap();
+        assert!(in_use().contains(&p));
+    }
 }
