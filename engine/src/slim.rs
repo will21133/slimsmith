@@ -87,6 +87,39 @@ pub fn pictures_of(p: &Path, store: &Store) -> Result<Vec<PathBuf>> {
     Ok(media::spots(d).iter().filter_map(|s| media::stands_for(&d[s.start..s.end], s.kind)).filter(|h| seen.insert(*h)).filter_map(|h| store.find(&h)).collect())
 }
 
+/// Pictures that no chat stands in for any more. The tools delete old chats by themselves; the pictures would stay for ever.
+/// When a chat cannot be read nothing is said, because it could be the one that needs them.
+pub fn unused(places: &crate::places::Places, days: f64) -> Result<Vec<PathBuf>> {
+    let store = Store::new(&places.own);
+    let all: Vec<PathBuf> = walkdir::WalkDir::new(store.pictures()).into_iter().flatten().filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|x| x == "png" || x == "jpg")).map(|e| e.into_path()).collect();
+    if all.is_empty() { return Ok(vec![]); }
+    let mut chats: Vec<PathBuf> = Vec::new();
+    for root in std::iter::once(&places.claude).chain(&places.codex).filter(|r| r.exists()) {
+        for e in walkdir::WalkDir::new(root) {
+            let e = e.map_err(|_| left("Not all chats could be read, so nothing is called unused.", "有聊天读不出来，所以不判断哪些图片没用。"))?;
+            let n = e.file_name().to_string_lossy().into_owned();
+            // Codex packs old chats itself; a chat being written is a .jsonl too
+            if e.file_type().is_file() && (n.ends_with(".jsonl") || n.ends_with(".jsonl.zst")) { chats.push(e.into_path()); }
+        }
+    }
+    let used: Vec<Result<HashSet<String>>> = crate::chats::many(&chats, |p| {
+        let (_f, m) = open(p)?;
+        let unpacked;
+        let d = if p.extension().is_some_and(|x| x == "zst") {
+            let mut b = Vec::new();
+            std::io::Read::read_to_end(&mut ruzstd::decoding::StreamingDecoder::new(bytes(&m)).map_err(|e| Problem::new(e.to_string(), e.to_string()))?, &mut b)?;
+            unpacked = b;
+            &unpacked[..]
+        } else { bytes(&m) };
+        Ok(media::spots(d).iter().filter_map(|s| media::stands_for(&d[s.start..s.end], s.kind)).map(|h| media::hex(&h)).collect())
+    });
+    let mut keep = HashSet::new();
+    for u in used { keep.extend(u.map_err(|_| left("Not all chats could be read, so nothing is called unused.", "有聊天读不出来，所以不判断哪些图片没用。"))?); }
+    // A picture put away a moment ago may belong to a chat that is just being exchanged
+    let old = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs_f64() > days * 86400.0);
+    Ok(all.into_iter().filter(|p| !p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| keep.contains(s)) && old(p)).collect())
+}
+
 struct Tmp(PathBuf);
 impl Drop for Tmp { fn drop(&mut self) { let _ = fs::remove_file(&self.0); } }
 fn beside(p: &Path) -> Tmp {

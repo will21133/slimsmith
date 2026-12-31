@@ -1,6 +1,6 @@
 [package]
 name = "slimsmith-engine"
-version = "0.2.0"
+version = "0.2.1"
 description = "Finds what AI coding tools keep on the disk and shrinks old chats without losing a byte"
 license = "GPL-3.0-or-later"
 edition = "2021"
@@ -22,6 +22,7 @@ memmap2 = "0.9"
 walkdir = "2"
 crc32fast = "1"
 trash = "5"
+ruzstd = "0.8"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 applesauce = { version = "0.8", default-features = false, features = ["lzfse"] }

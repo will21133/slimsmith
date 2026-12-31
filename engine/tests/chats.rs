@@ -178,3 +178,39 @@ fn an_assistant_asks_shrinks_and_restores() {
     assert!(fs::read(&p).unwrap() == was);
     assert!(call("restore_chats", json!({})).0);
 }
+#[test]
+fn pictures_of_deleted_chats_can_go_and_no_others() {
+    let h = Home::new();
+    let (p, q) = (h.places().claude.join("-work-app/a.jsonl"), h.places().claude.join("-work-app/b.jsonl"));
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    let line = |n: u64| format!("{}\n", json!({ "data": b64(&picture(n, 60_000, true)) }));
+    // Picture 1 only in a, 2 in both, 3 only in b, 4 in a chat that Codex has packed
+    fs::write(&p, line(1) + &line(2)).unwrap();
+    fs::write(&q, line(2) + &line(3)).unwrap();
+    let packed = h.places().codex[0].join("2026/c.jsonl");
+    fs::create_dir_all(packed.parent().unwrap()).unwrap();
+    fs::write(&packed, line(4)).unwrap();
+    for x in [&p, &q, &packed] { old(x, 40); slim::shrink(x, &store(&h)).unwrap(); }
+    let small = fs::read(&packed).unwrap();
+    fs::write(packed.with_extension("jsonl.zst"), ruzstd::encoding::compress_to_vec(&small[..], ruzstd::encoding::CompressionLevel::Fastest)).unwrap();
+    fs::remove_file(&packed).unwrap();
+    let a = App::new(h.places());
+    let ask = |clear: bool| a.call("unused", &json!({ "clear": clear }));
+    assert_eq!(ask(false).unwrap()["count"], 0);
+    fs::remove_file(&p).unwrap();
+    // New pictures wait: their chat may be about to be exchanged
+    assert_eq!(ask(false).unwrap()["count"], 0);
+    for e in walkdir::WalkDir::new(store(&h).pictures()).into_iter().flatten().filter(|e| e.file_type().is_file()) { old(e.path(), 20); }
+    assert_eq!(ask(false).unwrap()["count"], 1);
+    assert_eq!(store(&h).size().0, 4);
+    // A chat that cannot be read could need any of them
+    let bad = packed.with_file_name("d.jsonl.zst");
+    fs::write(&bad, b"not packed at all").unwrap();
+    assert!(ask(true).is_err());
+    assert_eq!(store(&h).size().0, 4);
+    fs::remove_file(&bad).unwrap();
+    assert_eq!(ask(true).unwrap()["count"], 1);
+    assert_eq!(store(&h).size().0, 3);
+    slim::restore(&q, &store(&h), &store(&h).entries()).unwrap();
+    assert!(fs::read_to_string(&q).unwrap() == line(2) + &line(3));
+}

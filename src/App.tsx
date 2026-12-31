@@ -82,7 +82,7 @@ export function App() {
         <button type="button" className="btn ghost" onClick={() => setAi(true)}><Plug size={14} /> {L('Connect AI', '连接 AI')}</button>
         <button type="button" className="btn ghost" onClick={() => setLang(getLang() === 'zh' ? 'en' : 'zh')}><Languages size={14} /> {getLang() === 'zh' ? 'English' : '中文'}</button>
       </header>
-      {!s ? <div className="center-msg muted"><span className="spinner" />{L('Looking at your chats…', '正在查看聊天记录…')}</div> : page === 'chats' ? <Chats s={s} load={load} /> : page === 'copies' ? <Trees l={trees} s={s} load={load} /> : page === 'works' ? <Works l={works} load={loadWorks} path={s.works_path} chats={s.chats} /> : <Others l={extras} load={loadExtras} s={s} />}
+      {!s ? <div className="center-msg muted"><span className="spinner" />{L('Looking at your chats…', '正在查看聊天记录…')}</div> : page === 'chats' ? <Chats s={s} load={load} /> : page === 'copies' ? <Trees l={trees} s={s} load={load} /> : page === 'works' ? <Works l={works} load={loadWorks} path={s.works_path} chats={s.chats} /> : <Others l={extras} load={loadExtras} reload={() => void load()} s={s} />}
       {ai && <Connect onClose={() => setAi(false)} />}
       <Toasts />
     </div>
@@ -231,7 +231,17 @@ function Works({ l, load, path, chats }: { l: Work[] | null; load: () => Promise
 
 // ---------- The rest ----------
 
-function Others({ l, load, s }: { l: Extra[] | null; load: () => Promise<void>; s: State }) {
+/** Pictures whose chats were deleted, by the tool or by the person */
+function Unused({ days, done }: { days: number; done: () => void }) {
+  const [f, set] = useState<{ count: number; disk: number } | null>(null), [busy, setBusy] = useState(false), [ask, setAsk] = useState(false);
+  const go = (clear: boolean) => { setBusy(true); call<{ count: number; disk: number }>('unused', { clear }).then((x) => { if (!clear) return set(x); set(null); toast(L(`${x.count} pictures are in the bin. Empty the bin to free ${size(x.disk)}.`, `${x.count} 张图片已移到废纸篓。清空废纸篓后腾出 ${size(x.disk)}。`)); done(); }, fail).finally(() => setBusy(false)); };
+  return (
+    <li><span className="n">{f ? size(f.disk) : ''}</span><div><b>{L('Pictures no chat needs any more', '已经没有聊天用到的图片')}</b><p className="muted">{f ? f.count ? L(`${f.count} pictures belong to chats that were deleted.`, `有 ${f.count} 张图片，对应的聊天已经被删除。`) : L('None. Every picture belongs to a chat.', '没有。每张图片都还有聊天在用。') : L(`Claude Code deletes chats by itself after 30 days unless you change that. Their pictures would stay here. Pictures put away in the last ${days} days are left out.`, `Claude Code 默认会自己删除 30 天前的聊天，移出来的图片却会留在这里。最近 ${days} 天放进来的不算。`)}</p></div>
+      <span className="tools">{f?.count ? <button type="button" className="btn small danger-text" disabled={busy} onClick={() => setAsk(true)}><Trash2 size={12} /> {t('delete')}</button> : <button type="button" className="btn small" disabled={busy} onClick={() => go(false)}>{busy ? L('Checking all chats…', '正在检查全部聊天…') : L('Check', '检查')}</button>}</span>
+      {ask && f && <Confirm danger title={L(`Move ${f.count} pictures to the bin?`, `把 ${f.count} 张图片移到废纸篓？`)} body={L('No chat of Claude Code or Codex on this computer needs them. If you keep copies of slim chats elsewhere, for example in a backup, those need their pictures: then leave them here.', '这台电脑上没有 Claude Code 或 Codex 的聊天用到它们。如果你把瘦过身的聊天另外备份过，那些备份还需要这些图片，就不要移走。')} onClose={() => setAsk(false)} onConfirm={() => go(true)} />}</li>
+  );
+}
+function Others({ l, load, reload, s }: { l: Extra[] | null; load: () => Promise<void>; reload: () => void; s: State }) {
   const [ask, setAsk] = useState<Extra | null>(null), [busy, setBusy] = useState(false);
   // What it is, and what happens when it goes (or why it is only shown)
   const word: Record<string, [string, string]> = {
@@ -258,7 +268,7 @@ function Others({ l, load, s }: { l: Extra[] | null; load: () => Promise<void>; 
     <main className="page">
       {!l ? <div className="center-msg muted"><span className="spinner" />{L('Measuring…', '正在测量…')}</div> : <>
         <div className="listhead first"><h2>{L('Can go', '可以清理')}</h2><span className="muted">{size(sum(can.map((e) => e.disk)))}</span><span className="spacer" /><button type="button" className="btn small" onClick={() => void load()}>{L('Look again', '重新检查')}</button></div>
-        {can.length ? <ul className="others">{can.map(row)}</ul> : <p className="muted">{L('Nothing over 5 MB.', '没有超过 5 MB 的。')}</p>}
+        {can.length || s.pictures.size > 0 ? <ul className="others">{can.map(row)}{s.pictures.size > 0 && <Unused days={s.settings.days} done={reload} />}</ul> : <p className="muted">{L('Nothing over 5 MB.', '没有超过 5 MB 的。')}</p>}
         <div className="listhead"><h2>{L('Only shown', '只展示，不改动')}</h2></div>
         <ul className="others">{s.pictures.size > 0 && <li><span className="n">{size(s.pictures.size)}</span><div><b>{L('Pictures from your slim chats', '瘦身聊天里移出的截图')}</b><p className="muted">{L(`${s.pictures.count} pictures, each kept once. The only copy: do not delete.`, `${s.pictures.count} 张，每张一份。这是唯一的一份，不要删除。`)}</p><p className="muted small path">{s.pictures.path}</p></div><button type="button" className="btn small" onClick={() => show(s.pictures.path).catch(fail)}><FolderOpen size={12} /> {t('showInFolder')}</button></li>}{only.map(row)}</ul>
         {!only.length && !s.pictures.size && <p className="muted">{L('Nothing over 10 MB.', '没有超过 10 MB 的。')}</p>}

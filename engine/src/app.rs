@@ -109,6 +109,20 @@ impl App {
             "clear_copies" => { self.clear_copies(ask(v, "paths")?, v["sure"].as_bool().unwrap_or(false))?; Value::Null }
             "extras" => json!(extras::list(&self.places, &self.chats(), self.settings().days)),
             "clear_extra" => json!(extras::clear(&self.places, &self.chats(), self.settings().days, &ask::<String>(v, "key")?, &ask::<PathBuf>(v, "path")?)?),
+            // How many pictures no chat needs any more; with `clear` they go to the bin, looked at anew
+            "unused" => {
+                if self.job().running { return Err(Problem::new("Something is still being done. Wait for it or stop it.", "上一个任务还没完成，请等它结束或先停止。")); }
+                let l = slim::unused(&self.places, self.settings().days.max(1.0))?;
+                let size: u64 = l.iter().map(|p| crate::compress::on_disk(p)).sum();
+                if v["clear"].as_bool() == Some(true) && !l.is_empty() {
+                    // Together in one folder, so that the bin does not fill with single pictures
+                    let to = self.places.own.join(format!("unused pictures {}", crate::store::now()));
+                    std::fs::create_dir_all(&to)?;
+                    for p in &l { std::fs::rename(p, to.join(p.file_name().unwrap()))?; }
+                    works::to_bin(&self.places, &to)?;
+                }
+                json!({ "count": l.len(), "disk": size })
+            }
             "bin" => {
                 let p: PathBuf = ask(v, "path")?;
                 if !works::may(&self.places, &p) { return Err(Problem::new("This folder is not one that Slimsmith may remove.", "这个文件夹不在 Slimsmith 可以移除的范围内。")); }

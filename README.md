@@ -35,6 +35,7 @@ For a task, AI tools often copy the project (a git worktree) and leave the copy 
 ## Also in the window
 
 - **Session folders** that the Claude app makes when you start without a project. They can hold real work, so nothing is removed by itself: you see size, age, contents and code history, and can move a folder to the bin.
+- **Pictures without a chat**: Claude Code deletes chats after 30 days unless you change that. *Check* finds the pictures no chat needs any more.
 - **Leftovers**: the sandbox disk of the Claude app that only ever grows, old versions of Claude Code, downloaded updates, the Codex browser cache, old logs. They go to the bin, some only after the app is closed. I could not try removing the sandbox disk myself, because my computer has none; [users report](https://github.com/anthropics/claude-code/issues/65577) that the app makes it anew.
 - **Other large things**, such as local models or the snapshots Codex keeps inside projects. Only shown, with the reason why Slimsmith leaves them alone.
 
@@ -53,11 +54,10 @@ Slimsmith has an MCP server. *Connect AI* in the window shows how to add it to C
 - Linux: most Linux disks have no compression that programs do not notice.
 - Other tools than Claude Code (also in the Claude app) and Codex.
 - Chats that Codex has already packed itself (`.jsonl.zst`), and Codex's history database.
-- When a tool deletes an old chat, its pictures stay in the picture folder.
 
 I tested that the changed files are valid, that Claude accepts the pictures that stand in, and that everything can be restored. I have not tested every way of continuing a slim chat in every version of the tools; if one gives trouble, restore it and please open an issue.
 
-A Mac program for the command line with the same idea is [agent-compress](https://github.com/CryogenicPlanet/agent-compress). It runs every night by itself and also knows Pi and Antigravity.
+A Mac program for the command line with the same idea is [agent-compress](https://github.com/CryogenicPlanet/agent-compress). It runs every night by itself and also knows Pi and Antigravity. For worktrees alone there are [worktree_cleaner](https://github.com/varnholt/worktree_cleaner) (Windows) and [botmop](https://github.com/czekaj/botmop) (command line, Mac and Linux).
 
 ## Running from source
 

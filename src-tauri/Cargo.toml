@@ -1,6 +1,6 @@
 [package]
 name = "slimsmith"
-version = "0.2.0"
+version = "0.2.1"
 description = "Shrinks old AI chats without losing a byte"
 license = "GPL-3.0-or-later"
 edition = "2021"

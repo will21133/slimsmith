@@ -35,6 +35,7 @@ AI 工具做任务时常会把项目复制一份（git 工作树），做完就�
 ## 另外还有
 
 - **会话文件夹**：在 Claude 应用里没选项目就开始的会话会产生。里面可能有真正的作品，所以不会自动移除：你能看到大小、时间、内容和有没有代码历史，再决定要不要移到废纸篓。
+- **没有聊天用到的图片**：Claude Code 默认 30 天后会自己删除聊天。点“检查”就能找出已经没用的图片。
 - **残留**：Claude 应用只会变大的沙盒磁盘、旧版 Claude Code、下载好的更新包、Codex 浏览器缓存、旧日志。都进废纸篓，有的要先退出对应的应用。沙盒磁盘我没法亲自试，因为我的电脑上没有；[有用户反馈](https://github.com/anthropics/claude-code/issues/65577)应用会自动重建。
 - **其他大东西**：本地模型、Codex 存在项目里的快照等，只展示，并说明为什么不动。
 
@@ -53,11 +54,10 @@ Slimsmith 自带 MCP 服务器，窗口里的“连接 AI”会告诉你怎么�
 - Linux：大多数 Linux 硬盘没有“程序察觉不到”的压缩。
 - Claude Code（含 Claude 应用里的）和 Codex 以外的工具。
 - Codex 自己已经打包的聊天（`.jsonl.zst`），以及 Codex 的历史数据库。
-- 工具自己删掉旧聊天后，对应的图片仍会留在图片文件夹里。
 
 我测过：改过的文件格式有效，Claude 能接收占位小图，所有内容都能还原。但没有在每个版本里测过每种“接着聊”的方式；如果遇到问题，还原它，并请提一个 issue。
 
-想法相同的 Mac 命令行工具有 [agent-compress](https://github.com/CryogenicPlanet/agent-compress)，它每晚自动运行，还支持 Pi 和 Antigravity。
+想法相同的 Mac 命令行工具有 [agent-compress](https://github.com/CryogenicPlanet/agent-compress)，它每晚自动运行，还支持 Pi 和 Antigravity。只清理工作树的有 [worktree_cleaner](https://github.com/varnholt/worktree_cleaner)（Windows）和 [botmop](https://github.com/czekaj/botmop)（命令行，Mac 和 Linux）。
 
 ## 从源码运行
 
